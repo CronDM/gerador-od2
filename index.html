@@ -46,11 +46,19 @@ form .row{max-width:430px;margin:auto}
 #privacyBox button[aria-pressed=true]{background:#fcf5e6;color:#183532}
 #privacyBox a{color:#f4d396}
 #prefs{margin-top:12px}
+#localPanel{margin:0 auto 16px;padding:12px 16px;background:#183532;border:1px solid #ac9364;color:#fcf5e6;border-radius:12px;font-size:15px}
+#localPanel button{padding:7px 12px;color:#fcf5e6;margin:5px 0;font-size:14px}
+#localCampaign{overflow-wrap:anywhere;color:#f4d396}
+#localPanel summary{cursor:pointer}
 </style>
+<div id="localPanel" hidden>
+<details id="localDetails"><summary id="localStatus">Estatísticas neste navegador</summary>
+<p id="localHelp"></p><div id="localCampaign"></div>
+<button id="localToggle"></button></details></div>
 <div id="privacyBox" hidden aria-label="Privacidade" role="region">
 <b>Estatísticas opcionais</b>
 <p>Podemos usar cookies do Google Analytics para medir visitas, localização aproximada pelo IP e uso do gerador? O texto da história e os valores dos dados ficam no seu aparelho. Recusar não altera o jogo.</p>
-<details><summary style="cursor:pointer">O que é medido?</summary><p>O Google recebe dados de navegação, dispositivo, site de origem, etapas, modo das rolagens, profissão e ações como copiar ou baixar. Não pedimos GPS nem login. Desativamos recursos de publicidade. Sua escolha fica neste navegador e pode ser alterada no rodapé. <a target="_blank" rel="noopener noreferrer" href="https://policies.google.com/technologies/partner-sites?hl=pt-BR">Como o Google usa os dados</a></p></details>
+<details><summary style="cursor:pointer">O que é medido?</summary><p>O Google recebe dados de navegação, dispositivo, site de origem, parâmetros de campanha, etapas, modo das rolagens, profissão e ações como copiar ou baixar. Não pedimos GPS nem login. Desativamos recursos de publicidade. Sua escolha fica neste navegador e pode ser alterada no rodapé. <a target="_blank" rel="noopener noreferrer" href="https://policies.google.com/technologies/partner-sites?hl=pt-BR">Como o Google usa os dados</a></p></details>
 <div style="margin-top:12px;display:flex;gap:12px;flex-wrap:wrap"><button id="denyStats">Recusar</button><button id="allowStats">Aceitar</button></div>
 </div>
 
@@ -69,8 +77,32 @@ const stats=(()=>{
  const reached=new Set(),answered=new Set()
  const read=()=>{try{return localStorage.getItem(pref)}catch{return null}}
  const tag=function(){window.dataLayer.push(arguments)}
+ // Local opt-out only. This setting never grants access to reports.
+ const localKey='crondm.od2.exclude.v1'
+ const isExcluded=()=>{try{return localStorage.getItem(localKey)==='1'}catch{return false}}
+ let excluded=isExcluded(), setup=location.hash==='#admin'
+ const fields={source:'source',medium:'medium',campaign:'name',id:'id',content:'content',term:'term'}
+ const campaign={}, address=new URL('/gerador-od2/',location.origin)
+ const query=new URLSearchParams(location.search)
+ for(const [suffix,target] of Object.entries(fields)){
+  const key='utm_'+suffix, raw=query.getAll(key)
+  if(raw.length!==1)continue
+  let value=raw[0].trim()
+  if(!/^[a-zA-Z0-9][a-zA-Z0-9._~-]{0,79}$/.test(value)||/\d{8,}/.test(value))continue
+  if(suffix==='source'||suffix==='medium')value=value.toLowerCase()
+  address.searchParams.set(key,value)
+  campaign['campaign_'+target]=value
+ }
+ function showLocal(){
+  $('localPanel').hidden=!(excluded||setup)
+  $('localStatus').textContent=excluded?'Acessos deste navegador excluídos do GA4':'Excluir minhas visitas das estatísticas'
+  $('localDetails').open=setup
+  $('localHelp').textContent=excluded?'Os acessos deste perfil não são enviados ao Google Analytics. A exclusão vale até você removê-la ou limpar os dados do site.':'Esta página de configuração não envia dados. Ative a exclusão para que as próximas visitas deste perfil também fiquem fora dos relatórios.'
+  $('localCampaign').textContent=address.search?'Campanha detectada · '+address.search.slice(1).split('&').join(' · '):''
+  $('localToggle').textContent=excluded?'Remover exclusão local':'Excluir este navegador'
+ }
  function enable(){
-  if(active||!/^G-[A-Z0-9]+$/.test(id)||location.hostname!=='crondm.github.io')return
+  if(excluded||setup||active||!/^G-[A-Z0-9]+$/.test(id)||location.hostname!=='crondm.github.io')return
   active=true
   window['ga-disable-'+id]=false
   window.dataLayer=window.dataLayer||[]
@@ -81,7 +113,7 @@ const stats=(()=>{
   let ref=''
   try{ref=new URL(document.referrer).origin+'/'}catch{}
   tag('js',new Date())
-  tag('config',id,{page_location:location.origin+'/gerador-od2/',page_referrer:ref,
+  tag('config',id,{page_location:address.href,page_referrer:ref,...campaign,
     page_title:'Gerador de históricos OD2',allow_google_signals:false,allow_ad_personalization_signals:false,
     cookie_prefix:'crondm',cookie_domain:'none',cookie_expires:15552000})
   const script=document.createElement('script')
@@ -90,8 +122,8 @@ const stats=(()=>{
  }
  function disable(){
   active=false;journey=false
-  if(!loaded)return
   window['ga-disable-'+id]=true
+  if(!loaded)return
   tag('consent','update',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'})
   for(const c of document.cookie.split(';')){
    const name=c.trim().split('=')[0]
@@ -99,6 +131,8 @@ const stats=(()=>{
   }
  }
  function apply(value){
+  showLocal()
+  if(excluded||setup){box.hidden=true;disable();return}
   box.hidden=value==='yes'||value==='no'
   $('allowStats').setAttribute('aria-pressed',value==='yes')
   $('denyStats').setAttribute('aria-pressed',value==='no')
@@ -107,8 +141,28 @@ const stats=(()=>{
  function set(value){try{localStorage.setItem(pref,value)}catch{}apply(value)}
  $('allowStats').onclick=()=>set('yes')
  $('denyStats').onclick=()=>set('no')
- $('prefs').onclick=()=>{box.hidden=false;box.scrollIntoView({block:'center'});$('denyStats').focus({preventScroll:true})}
- window.addEventListener('storage',e=>{if(e.key===pref||e.key===null)apply(read())})
+ $('prefs').onclick=()=>{
+  if(excluded||setup){$('localDetails').open=true;$('localPanel').scrollIntoView({block:'center'});return}
+  box.hidden=false;box.scrollIntoView({block:'center'});$('denyStats').focus({preventScroll:true})}
+ $('localToggle').onclick=()=>{
+  try{
+   if(excluded)localStorage.removeItem(localKey)
+   else localStorage.setItem(localKey,'1')
+   if(isExcluded()===excluded)throw Error()
+  }catch{
+   $('localHelp').textContent='Não foi possível salvar. Permita armazenamento local e tente novamente.'
+   return
+  }
+  excluded=isExcluded()
+  if(location.hash==='#admin')history.replaceState(null,'',location.pathname+location.search)
+  setup=false
+  if(!excluded){set('no');$('prefs').onclick();return}
+  apply(read())
+ }
+ function syncStats(){excluded=isExcluded();setup=location.hash==='#admin';apply(read())}
+ window.addEventListener('hashchange',syncStats)
+ window.addEventListener('pageshow',e=>{if(e.persisted)syncStats()})
+ window.addEventListener('storage',e=>{if(e.key===pref||e.key===localKey||e.key===null)syncStats()})
  function event(name,params={}){if(active)tag('event',name,{send_to:id,...params})}
  function step(node){return {od2_etapa:node}}
  function offer(node){
