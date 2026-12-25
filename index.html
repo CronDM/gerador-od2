@@ -39,18 +39,108 @@ form .row{max-width:430px;margin:auto}
 #prev{font-size:14px}
 @media(max-width:480px){.variants{width:100%}}
 </style>
-<main><header><div class="tag">Old Dragon 2</div><h1>Gerador de históricos</h1></header>
+<main><header><div class="tag">Old Dragon 2</div><h1>Gerador de históricos</h1></header><style>
+#privacyBox{margin:0 auto 18px;padding:15px 18px;background:#183532;color:#fcf5e6;border:1px solid #718371;border-radius:12px;line-height:1.45}
+#privacyBox p{color:inherit;margin:6px 0 10px;font-size:15px}
+#privacyBox button,#prefs{color:#fcf5e6;border:1px solid #97a69a;font-size:14px;padding:8px 14px}
+#privacyBox button[aria-pressed=true]{background:#fcf5e6;color:#183532}
+#privacyBox a{color:#f4d396}
+#prefs{margin-top:12px}
+</style>
+<div id="privacyBox" hidden aria-label="Privacidade" role="region">
+<b>Estatísticas opcionais</b>
+<p>Podemos usar cookies do Google Analytics para medir visitas, localização aproximada pelo IP e uso do gerador? O texto da história e os valores dos dados ficam no seu aparelho. Recusar não altera o jogo.</p>
+<details><summary style="cursor:pointer">O que é medido?</summary><p>O Google recebe dados de navegação, dispositivo, site de origem, etapas, modo das rolagens, profissão e ações como copiar ou baixar. Não pedimos GPS nem login. Desativamos recursos de publicidade. Sua escolha fica neste navegador e pode ser alterada no rodapé. <a target="_blank" rel="noopener noreferrer" href="https://policies.google.com/technologies/partner-sites?hl=pt-BR">Como o Google usa os dados</a></p></details>
+<div style="margin-top:12px;display:flex;gap:12px;flex-wrap:wrap"><button id="denyStats">Recusar</button><button id="allowStats">Aceitar</button></div>
+</div>
+
 <div class="grid"><section><article id="journal" hidden><div class="journalHead"><small id="caption">Minha história</small><div class="variants" aria-label="Versões do texto"><button id="prev" title="Voltar à narrativa anterior" aria-label="Narrativa anterior">Anterior</button><span id="version"></span><button id="another" title="Trocar apenas o texto, mantendo as rolagens">Outra versão</button></div></div><div id="story" aria-live="polite" aria-atomic="true"></div></article><div id="recent"></div>
 <div id="question" aria-live="polite"></div><div id="actions"></div><div id="feedback" role="status"></div><div id="ranges"></div></section>
 <aside><h3><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15M6 9l3 .5M6 13l3 .5M15 10l3-1M15 14l3-1"/></svg>Registro de rolagens</h3><div id="log"></div><div class="row"><button id="back">Desfazer</button><button id="reset">Recomeçar</button></div></aside></div>
-<footer>Baseado em “Histórico por Fluxograma” · Old Dragon 2</footer></main>
+<footer>Baseado em “Histórico por Fluxograma” · Old Dragon 2<br><button id="prefs">Privacidade e cookies</button></footer></main>
 <script src="flow.js"></script><script src="story.js"></script><script src="voices.js"></script><script>
 const $=id=>document.getElementById(id), steps=[]
 
 const icon='<svg viewBox="0 0 32 32"><path d="M16 1 30 9v14l-14 8-14-8V9zM2 9l14 8 14-8M16 17v14M9 5l14 8"/></svg>'
 const key=()=>steps.length?steps.at(-1).next:'start'
-function add(v){const k=key(),[,label,next]=pick(k,v);steps.push({k,label,next,v})}
-function roll(){add(choose(1,flow[key()][2]))}
+const stats=(()=>{
+ const id='G-JXZ2RC5WZ9',pref='crondm.od2.stats.v1',box=$('privacyBox')
+ let active=false,loaded=false,started=false,done=false,pending=null,journey=false
+ const reached=new Set(),answered=new Set()
+ const read=()=>{try{return localStorage.getItem(pref)}catch{return null}}
+ const tag=function(){window.dataLayer.push(arguments)}
+ function enable(){
+  if(active||!/^G-[A-Z0-9]+$/.test(id)||location.hostname!=='crondm.github.io')return
+  active=true
+  window['ga-disable-'+id]=false
+  window.dataLayer=window.dataLayer||[]
+  const consent={analytics_storage:'granted',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'}
+  tag('consent',loaded?'update':'default',consent)
+  if(loaded)return
+  loaded=true
+  let ref=''
+  try{ref=new URL(document.referrer).origin+'/'}catch{}
+  tag('js',new Date())
+  tag('config',id,{page_location:location.origin+'/gerador-od2/',page_referrer:ref,
+    page_title:'Gerador de históricos OD2',allow_google_signals:false,allow_ad_personalization_signals:false,
+    cookie_prefix:'crondm',cookie_domain:'none',cookie_expires:15552000})
+  const script=document.createElement('script')
+  script.async=true;script.src='https://www.googletagmanager.com/gtag/js?id='+id
+  script.referrerPolicy='origin';document.head.append(script)
+ }
+ function disable(){
+  active=false;journey=false
+  if(!loaded)return
+  window['ga-disable-'+id]=true
+  tag('consent','update',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'})
+  for(const c of document.cookie.split(';')){
+   const name=c.trim().split('=')[0]
+   if(/^crondm[_a-zA-Z0-9.-]*$/.test(name))document.cookie=name+'=; Max-Age=0; Path=/; Secure; SameSite=Lax'
+  }
+ }
+ function apply(value){
+  box.hidden=value==='yes'||value==='no'
+  $('allowStats').setAttribute('aria-pressed',value==='yes')
+  $('denyStats').setAttribute('aria-pressed',value==='no')
+  if(value==='yes')enable();else disable()
+ }
+ function set(value){try{localStorage.setItem(pref,value)}catch{}apply(value)}
+ $('allowStats').onclick=()=>set('yes')
+ $('denyStats').onclick=()=>set('no')
+ $('prefs').onclick=()=>{box.hidden=false;box.scrollIntoView({block:'center'});$('denyStats').focus({preventScroll:true})}
+ window.addEventListener('storage',e=>{if(e.key===pref||e.key===null)apply(read())})
+ function event(name,params={}){if(active)tag('event',name,{send_to:id,...params})}
+ function step(node){return {od2_etapa:node}}
+ function offer(node){
+  pending=node
+  if(!reached.has(node)){reached.add(node);event('etapa_aberta',step(node))}
+ }
+ function record(k,next,label,mode){
+  if(!started){
+   started=true;journey=active
+   if(journey){event('historico_iniciado');offer(k)}
+  }
+  event('rolagem',{od2_modo:mode,...step(k)})
+  if(!journey||done)return
+  if(!answered.has(k)){answered.add(k);event('etapa_respondida',step(k))}
+  pending=null
+  if(next)offer(next)
+  else{done=true;event('historico_concluido',{od2_profissao:label})}
+ }
+ function undo(node){
+  if(!journey||done)return
+  if(pending&&!answered.has(pending)){event('etapa_desfeita',step(pending));reached.delete(pending)}
+  offer(node)
+ }
+ function reset(){
+  if(journey&&!done)event('historico_reiniciado',step(pending||'start'))
+  pending=null;started=false;journey=false;done=false;reached.clear();answered.clear()
+ }
+ apply(read())
+ return {record,event,undo,reset}
+})()
+function add(v,mode){const k=key(),[,label,next]=pick(k,v);steps.push({k,label,next,v});stats.record(k,next,label,mode)}
+function roll(){add(choose(1,flow[key()][2]),'automatico_lote')}
 function show(v,n){return n===100?(v===100?'00':String(v).padStart(2,'0')):v}
 let version=choose(0,8)
 function remember(){
@@ -72,6 +162,7 @@ function updateText(){
  if(story)remember()
 }
 function changeTelling(delta){
+ stats.event(delta>0?'variacao_solicitada':'variacao_anterior')
  version=(version+delta+9)%9
  updateText()
 }
@@ -90,8 +181,8 @@ if(!k){
 const exportText=()=>last.label+'\n\n'+$('story').textContent+'\n\n'+steps.map(s=>flow[s.k][1]+' 1d'+flow[s.k][2]+' = '+show(s.v,flow[s.k][2])+' • '+s.label).join('\n')
 $('question').innerHTML='<small>Histórico concluído</small><h2>'+last.label+'</h2>'
 $('actions').innerHTML='<div class="row"><button class="primary" id="copy">Copiar histórico</button><button id="save">Baixar TXT</button></div>'
-$('copy').onclick=async()=>{const out=exportText();try{await navigator.clipboard.writeText(out);$('feedback').textContent='Histórico e rolagens copiados.'}catch{$('feedback').innerHTML='Selecione e copie o texto abaixo.<textarea readonly></textarea>';let area=document.querySelector('textarea');area.value=out;area.select()}}
-$('save').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([exportText()],{type:'text/plain;charset=utf-8'}));a.download='OD2-'+last.label.replaceAll('/','-')+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+$('copy').onclick=async()=>{const out=exportText();try{await navigator.clipboard.writeText(out);stats.event('historico_copiado');$('feedback').textContent='Histórico e rolagens copiados.'}catch{$('feedback').innerHTML='Selecione e copie o texto abaixo.<textarea readonly></textarea>';let area=document.querySelector('textarea');area.value=out;area.select();area.oncopy=()=>stats.event("historico_copiado")}}
+$('save').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([exportText()],{type:'text/plain;charset=utf-8'}));a.download='OD2-'+last.label.replaceAll('/','-')+'.txt';a.click();stats.event('historico_baixado');setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 return}
 let [stage,q,n,rows]=flow[k]
 $('question').innerHTML='<small>Etapa '+(steps.length+1)+' · '+stage+'</small><h2>'+q+'</h2><div id="die">'+icon+'1d'+n+'</div>'
@@ -101,7 +192,7 @@ for(let {lo,hi,name} of rangesFor(k)){
  const btn=document.createElement('button')
  btn.innerHTML='<b>'+show(lo,n)+(hi===lo?'':'–'+show(hi,n))+'</b><span>'+name+'</span>'
  btn.title=hi===lo?'Usar '+hi:'Sortear de '+lo+' a '+hi
- btn.onclick=()=>advance(choose(lo,hi))
+ btn.onclick=()=>advance(choose(lo,hi),false,lo===hi?'escolha_direta':'sorteio_faixa')
  $('choices').append(btn)
 }
 const field=$('num'),initial=$('one').innerHTML
@@ -116,7 +207,7 @@ field.form.onsubmit=e=>{
  if(!field.value.trim()){advance(choose(1,n));return}
  let v=parseRoll(field.value,n)
  if(v===null){$('error').textContent='Digite um número inteiro de 1 a '+n+'.';field.select();return}
- advance(v,true)
+ advance(v,true,'manual')
 }
 if($('all'))$('all').onclick=()=>{while(key())roll();refresh()}
 }
@@ -124,9 +215,9 @@ function refresh(){
  render()
  if(document.querySelector('section').getBoundingClientRect().top<0)document.querySelector('section').scrollIntoView()
 }
-function advance(v,focus=false){add(v);refresh();if(focus&&key())$('num').focus({preventScroll:true})}
-function undo(){if(steps.length){steps.pop();refresh()}}
+function advance(v,focus=false,mode='automatico'){add(v,mode);refresh();if(focus&&key())$('num').focus({preventScroll:true})}
+function undo(){if(steps.length){steps.pop();stats.undo(key());refresh()}}
 $('back').onclick=undo
-$('reset').onclick=()=>{steps.length=0;newTelling();render();window.scrollTo(0,0)}
+$('reset').onclick=()=>{stats.reset();steps.length=0;newTelling();render();window.scrollTo(0,0)}
 render()
 </script></html>
