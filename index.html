@@ -113,23 +113,23 @@ const stats=(()=>{
  function step(node){return {od2_etapa:node}}
  function offer(node){
   pending=node
-  if(!reached.has(node)){reached.add(node);event('etapa_aberta',step(node))}
+  if(!reached.has(node)){reached.add(node);event('etapa_aberta',{...step(node),od2_entradas:1})}
  }
  function record(k,next,label,mode){
   if(!started){
    started=true;journey=active
-   if(journey){event('historico_iniciado');offer(k)}
+   if(journey){event('historico_iniciado',{od2_inicios:1});offer(k)}
   }
   event('rolagem',{od2_modo:mode,...step(k)})
   if(!journey||done)return
-  if(!answered.has(k)){answered.add(k);event('etapa_respondida',step(k))}
+  if(!answered.has(k)){answered.add(k);event('etapa_respondida',{...step(k),od2_resolvidas:1})}
   pending=null
   if(next)offer(next)
-  else{done=true;event('historico_concluido',{od2_profissao:label})}
+  else{done=true;event('historico_concluido',{od2_profissao:label,od2_conclusoes:1})}
  }
  function undo(node){
   if(!journey||done)return
-  if(pending&&!answered.has(pending)){event('etapa_desfeita',step(pending));reached.delete(pending)}
+  if(pending&&!answered.has(pending)){event('etapa_desfeita',{...step(pending),od2_resolvidas:1});reached.delete(pending)}
   offer(node)
  }
  function reset(){
